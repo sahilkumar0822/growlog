@@ -1,0 +1,148 @@
+version: '3.8'
+
+# ==================== NETWORKS ====================
+networks:
+  growlog-network:
+    driver: bridge
+    name: growlog-network
+
+# ==================== VOLUMES ====================
+volumes:
+  mongo-data:
+    name: growlog-mongo-data
+  redis-data:
+    name: growlog-redis-data
+
+# ==================== SERVICES ====================
+services:
+  # ==================== MONGODB ====================
+  mongodb:
+    image: mongo:7
+    container_name: growlog-mongodb
+    restart: unless-stopped
+    command: ["mongod", "--quiet"]
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE}
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - growlog-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 100s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ==================== REDIS ====================
+  redis:
+    image: redis:7-alpine
+    container_name: growlog-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command: redis-server --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    networks:
+      - growlog-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # ==================== AUTH SERVICE ====================
+  auth-service:
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile
+    container_name: growlog-auth-service
+    restart: unless-stopped
+    ports:
+      - "${AUTH_SERVICE_PORT:-3001}:${AUTH_SERVICE_PORT:-3001}"
+    environment:
+      # Server
+      PORT: ${AUTH_SERVICE_PORT:-3001}
+      NODE_ENV: ${NODE_ENV:-development}
+      
+      # Database
+      MONGO_URI: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017/${MONGO_DATABASE}?authSource=admin
+      
+      # Redis
+      REDIS_URI: redis://:${REDIS_PASSWORD}@redis:6379
+      
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXPIRY: ${JWT_ACCESS_EXPIRY:-15m}
+      JWT_REFRESH_EXPIRY: ${JWT_REFRESH_EXPIRY:-7d}
+      
+      # Encryption
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      
+      # Logging
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      
+      # OAuth (optional)
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_CALLBACK_URL: ${GITHUB_CALLBACK_URL:-}
+      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
+      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      YOUTUBE_CALLBACK_URL: ${YOUTUBE_CALLBACK_URL:-}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - growlog-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:${AUTH_SERVICE_PORT:-3001}/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+
+  # ==================== API GATEWAY ====================
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    container_name: growlog-api-gateway
+    restart: unless-stopped
+    ports:
+      - "${API_GATEWAY_PORT:-3000}:${API_GATEWAY_PORT:-3000}"
+    environment:
+      # Server
+      PORT: ${API_GATEWAY_PORT:-3000}
+      NODE_ENV: ${NODE_ENV:-development}
+      
+      # Service URLs (internal Docker network)
+      AUTH_SERVICE_URL: http://auth-service:${AUTH_SERVICE_PORT:-3001}
+      TASKS_SERVICE_URL: http://tasks-service:${TASKS_SERVICE_PORT:-3002}
+      PROOF_SERVICE_URL: http://proof-service:${PROOF_SERVICE_PORT:-3003}
+      NOTES_SERVICE_URL: http://notes-service:${NOTES_SERVICE_PORT:-3004}
+      PUBLIC_SERVICE_URL: http://public-service:${PUBLIC_SERVICE_PORT:-3005}
+      
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      
+      # CORS
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+    depends_on:
+      auth-service:
+        condition: service_healthy
+    networks:
+      - growlog-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:${API_GATEWAY_PORT:-3000}/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
