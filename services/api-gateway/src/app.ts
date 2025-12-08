@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import { Logger } from './utils/logger.js';
 import { createRateLimiter } from './middleware/rateLimiter.js';
 import { authenticateToken } from './middleware/auth.js';
@@ -30,7 +31,10 @@ export const createApp = () => {
     },
     credentials: true
   }));
-  
+
+  // Cookie parsing middleware
+  app.use(cookieParser());
+
   // Request logging middleware
   app.use(requestLogger);
 
@@ -60,14 +64,14 @@ export const createApp = () => {
 
   // Auth middleware for protected routes
   app.use((req, res, next) => {
-    const isPublicRoute = publicPaths.some(path => 
+    const isPublicRoute = publicPaths.some(path =>
       req.path.startsWith(path)
     );
-    
+
     if (isPublicRoute) {
       return next();
     }
-    
+
     return authenticateToken(req, res, next);
   });
 

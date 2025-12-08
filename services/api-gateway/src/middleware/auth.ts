@@ -5,10 +5,9 @@ import { Logger } from '../utils/logger.js';
 const logger = new Logger('AuthMiddleware');
 
 export const authenticateToken = (req: Request, res: Response, next: NextFunction) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
+    const accessToken = req.cookies?.accessToken;
 
-    if (!token) {
+    if (!accessToken) {
         logger.warn('Authentication failed: No token provided', {
             path: req.path,
             method: req.method
@@ -22,7 +21,7 @@ export const authenticateToken = (req: Request, res: Response, next: NextFunctio
             throw new Error('JWT_SECRET not configured');
         }
 
-        const decoded = jwt.verify(token, jwtSecret) as JwtPayload & { userId: string; email: string; username: string };
+        const decoded = jwt.verify(accessToken, jwtSecret) as JwtPayload & { userId: string; email: string; username: string };
         req.user = decoded;
 
         logger.debug('Token verified successfully', { userId: decoded.userId });

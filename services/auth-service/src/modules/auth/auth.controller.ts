@@ -19,8 +19,8 @@ export const register = async (req: Request, res: Response, next: NextFunction):
       success: true,
       data: {
         user,
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken
+        // accessToken: tokens.accessToken,
+        // refreshToken: tokens.refreshToken
       }
     });
   } catch (error) {
@@ -46,12 +46,21 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
       path: '/'                          // Available to all routes
     });
 
+    // Set access token in httpOnly cookie
+    res.cookie('accessToken', tokens.accessToken, {
+      httpOnly: true,                    // JavaScript cannot access
+      secure: process.env.NODE_ENV === 'production', // HTTPS only in prod
+      sameSite: 'strict',                // CSRF protection
+      maxAge: 15 * 60 * 1000,  // 15 min in milliseconds
+      path: '/'                          // Available to all routes
+    });
+
 
     res.status(200).json({
       success: true,
       data: {
         user,
-        accessToken: tokens.accessToken,
+        // accessToken: tokens.accessToken,
         // refreshToken: tokens.refreshToken
       }
     });
@@ -79,6 +88,16 @@ export const refreshToken = async (req: Request, res: Response, next: NextFuncti
 
     const { accessToken } = await authService.refreshAccessToken(refreshToken);
 
+    // Set access token in httpOnly cookie
+    res.cookie('accessToken', accessToken, {
+      httpOnly: true,                    // JavaScript cannot access
+      secure: process.env.NODE_ENV === 'production', // HTTPS only in prod
+      sameSite: 'strict',                // CSRF protection
+      maxAge: 15 * 60 * 1000,  // 15 min in milliseconds
+      path: '/'                          // Available to all routes
+    });
+
+
     res.status(200).json({
       success: true,
       data: { accessToken }
@@ -101,6 +120,13 @@ export const logout = async (req: Request, res: Response, next: NextFunction): P
 
     // Clear the cookie
     res.clearCookie('refreshToken', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      path: '/'
+    });
+
+    res.clearCookie('accessToken', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
