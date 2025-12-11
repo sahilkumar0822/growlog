@@ -15,14 +15,7 @@ export const register = async (req: Request, res: Response, next: NextFunction):
 
     const { user, tokens } = await authService.register(req.body);
 
-    res.status(201).json({
-      success: true,
-      data: {
-        user,
-        // accessToken: tokens.accessToken,
-        // refreshToken: tokens.refreshToken
-      }
-    });
+    res.status(201).json({user});
   } catch (error) {
     next(error);
   }
@@ -56,14 +49,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
     });
 
 
-    res.status(200).json({
-      success: true,
-      data: {
-        user,
-        // accessToken: tokens.accessToken,
-        // refreshToken: tokens.refreshToken
-      }
-    });
+    res.status(200).json({user});
   } catch (error) {
     next(error);
   }
@@ -98,10 +84,7 @@ export const refreshToken = async (req: Request, res: Response, next: NextFuncti
     });
 
 
-    res.status(200).json({
-      success: true,
-      data: { accessToken }
-    });
+    res.status(200).json({accessToken});
     return;
   } catch (error) {
     next(error);
@@ -133,10 +116,7 @@ export const logout = async (req: Request, res: Response, next: NextFunction): P
       path: '/'
     });
 
-    res.status(200).json({
-      success: true,
-      message: 'Logged out successfully'
-    });
+    res.status(200).json({message: 'Logged out successfully'});
   } catch (error) {
     next(error);
   }
@@ -154,16 +134,7 @@ export const getMe = async (req: Request, res: Response, next: NextFunction): Pr
 
     const user = await authService.getCurrentUser(userId);
 
-    res.status(200).json({
-      success: true,
-      data: {
-        user,
-        integrations: {
-          github: user.integrations?.github?.connected || false,
-          youtube: user.integrations?.youtube?.connected || false
-        }
-      }
-    });
+    res.status(200).json({user});
   } catch (error) {
     next(error);
   }
